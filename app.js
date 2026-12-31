@@ -21,20 +21,14 @@ $('more').onclick=()=>$('tools').showModal()
 $('edit').onclick=()=>$('extra').showModal()
 function layout(){
   hidePreview()
-  if(mobile.matches){
-    $('extra').append(details)
-    $('tools').append(localPanel)
-    details.open=true
-  }else{
-    $('extra').close()
-    $('tools').close()
-    document.querySelector('.actions').before(details)
-    main.before(localPanel)
-  }
-  $('more').hidden=!mobile.matches||localPanel.hidden
-  setCompact(localStorage.cloCompact!=='off')
+  $('extra').append(details)
+  $('tools').append(localPanel)
+  details.open=true
+  $('more').hidden=!store.local
+  setCompact(false)
 }
 mobile.addEventListener('change',layout)
+$('cloud').onclick=()=>$('extra').showModal()
 function setCompact(enabled){
   enabled=enabled&&!mobile.matches
   main.classList.toggle('compact',enabled)
@@ -81,28 +75,26 @@ function remember(){
   localStorage.cloDrafts=JSON.stringify(drafts)
 }
 function updateEdit(){
-  const n=draft.likeReasons.length+draft.dislikeReasons.length+Number(draft.wouldWear!=null)+Number(!!draft.notes)
-  $('edit').textContent=n?'补充评价 · '+n:'补充评价'
+  $('cloud').textContent=draft.notes?'☁ '+draft.notes:'☁ 写备注'
 }
 function render(){
   updateEdit()
   for(const b of $('rate').children) mark(b,Number(b.dataset.rate)===draft.rating)
   for(const b of $('wear').children) mark(b,String(draft.wouldWear)===b.dataset.wear)
-  for(const b of $('tabs').children){
-    const key=b.dataset.tab, n=draft[key].length
-    b.textContent=(key==='likeReasons'?'喜欢的':'不喜欢的')+(n?' '+n:'')
-    mark(b,key===tab)
+  $('floating-tags').hidden=!draft.rating
+  $('score-slider').value=typeof draft.rating==='number'?draft.rating:3
+  for(const [id,key,options] of [
+    ['positive','likeReasons',['版型','氛围','颜色','叠穿','比例']],
+    ['negative','dislikeReasons',['版型显胖','土气','npc','比例']]
+  ]){
+    $(id).replaceChildren(...[...new Set([...options,...draft[key]])].map(reason=>
+      button(reason,()=>{
+        const active=draft[key].includes(reason)
+        draft[key]=active?draft[key].filter(v=>v!==reason):[...draft[key],reason]
+        remember()
+        render()
+      },draft[key].includes(reason))))
   }
-  const selected=draft[tab]
-  const options=tab==='dislikeReasons'?['版型太肥大',...reasons]:reasons
-  $('chips').replaceChildren(...[...new Set([...options,...selected])].map(reason=>{
-    const active=selected.includes(reason)
-    return button(reason,()=>{
-      draft[tab]=active?selected.filter(v=>v!==reason):[...selected,reason]
-      remember()
-      render()
-    },active)
-  }))
 }
 function nextCard(){
   const i=deck.indexOf(current)
@@ -157,7 +149,22 @@ function rate(value){
 
 }
 for(const b of $('rate').children)b.onclick=()=>rate(Number(b.dataset.rate))
-for(const b of $('tabs').children)b.onclick=()=>{tab=b.dataset.tab;render()}
+const slider=$('score-slider')
+function slide(e){
+  const r=slider.getBoundingClientRect()
+  const value=Math.max(1,Math.min(5,Math.floor((e.clientX-r.left)/r.width*5)+1))
+  if(draft && draft.rating!==value)rate(value)
+}
+slider.addEventListener('pointerdown',e=>{
+  e.preventDefault()
+  slider.setPointerCapture(e.pointerId)
+  slide(e)
+})
+slider.addEventListener('pointermove',e=>{if(slider.hasPointerCapture(e.pointerId))slide(e)})
+slider.addEventListener('pointerup',e=>{if(slider.hasPointerCapture(e.pointerId))slide(e)})
+slider.oninput=()=>rate(Number(slider.value))
+slider.onchange=()=>rate(Number(slider.value))
+
 for(const b of $('wear').children)b.onclick=()=>{
   const v=b.dataset.wear==='true'
   draft.wouldWear=draft.wouldWear===v?null:v
@@ -220,7 +227,7 @@ frame.addEventListener('pointerdown',e=>{
 frame.addEventListener('pointerup',e=>{
   if(tapStart &&
       Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<8){
-    if(mobile.matches)frame.dataset.tap='yes'
+    if(mobile.matches)frame.dataset.tap='no'
     else if(main.classList.contains('compact'))frame.classList.toggle('preview',!tapStart.wasOpen)
   }
   tapStart=null
