@@ -4,8 +4,10 @@ const store = (() => {
   const write = ratings => localStorage.setItem(key, JSON.stringify(ratings))
   const reasons = v => Array.isArray(v) && new Set(v).size === v.length &&
     v.every(s => typeof s === 'string' && s.trim())
+  const hasFeedback = v => v.rating !== null || v.wouldWear !== null || !!v.notes ||
+    v.likeReasons.length || v.dislikeReasons.length
   function validate(v) {
-    if (!v || Object.keys(v).length !== 5 || ![1,2,3,4,5,'高','中','低'].includes(v.rating)
+    if (!v || Object.keys(v).length !== 5 || ![null,1,2,3,4,5,'高','中','低'].includes(v.rating)
       || !reasons(v.likeReasons) || !reasons(v.dislikeReasons)
       || ![true,false,null].includes(v.wouldWear)
       || !(v.notes === null || typeof v.notes === 'string')) throw Error('评分内容有误')
@@ -36,7 +38,8 @@ const store = (() => {
     validate(feedback)
     const ratings = read()
     if (ratings[card.id] && JSON.stringify(ratings[card.id]) !== JSON.stringify(card.feedback)) throw Error('409')
-    ratings[card.id] = feedback
+    if (hasFeedback(feedback)) ratings[card.id] = feedback
+    else delete ratings[card.id]
     write(ratings)
   }
   function backup(cards) {
@@ -55,11 +58,12 @@ const store = (() => {
         throw Error('图片编号有误或重复')
       seen.add(row.id)
       validate(row.feedback)
+      if (!hasFeedback(row.feedback)) throw Error('评分内容为空')
       const c = byId.get(row.id)
       if (!c) { unknown++; continue }
       const old = ratings[row.id] || c.feedback
       if (JSON.stringify(old) === JSON.stringify(row.feedback)) continue
-      if (old.rating) conflicts++
+      if (hasFeedback(old)) conflicts++
       changes.push(row)
     }
     return {unknown, conflicts, changes, apply() {

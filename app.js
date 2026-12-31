@@ -73,7 +73,7 @@ function remember(){
   updateEdit()
   drafts[current.id]=draft
   localStorage.cloDrafts=JSON.stringify(drafts)
-  if(scores.includes(draft.rating))saveFeedback(current,structuredClone(draft))
+  if(store.local || scores.includes(draft.rating))saveFeedback(current,structuredClone(draft))
 }
 let pending=Promise.resolve()
 function saveFeedback(card,value){
@@ -98,6 +98,7 @@ function updateEdit(){
 function render(){
   updateEdit()
   for(const b of $('rate').children) mark(b,Number(b.dataset.rate)===draft.rating)
+  mark($('try-on'),draft.wouldWear===true)
   for(const b of $('wear').children) mark(b,String(draft.wouldWear)===b.dataset.wear)
   $('floating-tags').hidden=!draft.rating
   for(const [id,key,options] of [
@@ -182,8 +183,9 @@ slider.onpointerdown=e=>{
 slider.onpointermove=e=>{if(slider.hasPointerCapture(e.pointerId))slide(e)}
 slider.onpointerup=slider.onpointermove
 
-for(const b of $('wear').children)b.onclick=()=>{
-  const v=b.dataset.wear==='true'
+$('try-on').onclick=()=>toggleWear(true)
+for(const b of $('wear').children)b.onclick=()=>toggleWear(b.dataset.wear==='true')
+function toggleWear(v){
   draft.wouldWear=draft.wouldWear===v?null:v
   remember()
   render()
