@@ -41,7 +41,7 @@ $('compact').onclick=()=>{
   localStorage.cloCompact=enabled?'on':'off'
 }
 const drafts=JSON.parse(localStorage.cloDrafts||'{}')
-let cards=[], deck=[], current, draft, tab, busy=false, trail=[], drag
+let cards=[], deck=[], current, draft, tab, trail=[], drag
 async function display(img,card){
   const id=card.id
   img.dataset.id=id
@@ -73,19 +73,36 @@ function remember(){
   updateEdit()
   drafts[current.id]=draft
   localStorage.cloDrafts=JSON.stringify(drafts)
+  if(scores.includes(draft.rating))saveFeedback(current,structuredClone(draft))
+}
+let pending=Promise.resolve()
+function saveFeedback(card,value){
+  pending=pending.then(async()=>{
+    try{
+      await store.save(card,value)
+      card.feedback=value
+      if(JSON.stringify(drafts[card.id])===JSON.stringify(value)){
+        delete drafts[card.id]
+        localStorage.cloDrafts=JSON.stringify(drafts)
+      }
+      if(current===card)$('error').textContent=''
+      updateProgress()
+    }catch(err){
+      $('error').textContent=err.message==='409'?'评分已在其他页面更新，请刷新核对。':'保存失败，草稿已保留，请重试。'
+    }
+  })
 }
 function updateEdit(){
-  $('cloud').textContent=draft.notes?'☁ '+draft.notes:'☁ 写备注'
+  $('cloud').textContent=draft.notes||'写备注'
 }
 function render(){
   updateEdit()
   for(const b of $('rate').children) mark(b,Number(b.dataset.rate)===draft.rating)
   for(const b of $('wear').children) mark(b,String(draft.wouldWear)===b.dataset.wear)
   $('floating-tags').hidden=!draft.rating
-  $('score-slider').value=typeof draft.rating==='number'?draft.rating:3
   for(const [id,key,options] of [
-    ['positive','likeReasons',['版型','氛围','颜色','叠穿','比例']],
-    ['negative','dislikeReasons',['版型显胖','土气','npc','比例']]
+    ['positive','likeReasons',['版型','氛围','颜色','叠穿','比例','上装','下装','配饰']],
+    ['negative','dislikeReasons',['版型显胖','土气','npc','比例','上装','下装','配饰']]
   ]){
     $(id).replaceChildren(...[...new Set([...options,...draft[key]])].map(reason=>
       button(reason,()=>{
@@ -100,12 +117,18 @@ function nextCard(){
   const i=deck.indexOf(current)
   return deck.slice(i+1).concat(deck.slice(0,i)).find(c=>!c.feedback.rating)
 }
+function updateProgress(){
+  $('count').textContent=cards.filter(c=>c.feedback.rating).length
+  const done=deck.filter(c=>c.feedback.rating).length
+  $('done').textContent='已评价 '+done+' / '+deck.length
+  $('bar').style.width=done/deck.length*100+'%'
+}
 function show(card, push=true){
-  if(busy)return
+  document.body.classList.remove('clean')
   hidePreview()
   if(push && current && card!==current)trail.push(current)
   current=card
-  $('count').textContent=cards.filter(c=>c.feedback.rating).length
+  updateProgress()
   main.hidden=!card
   $('status').hidden=!!card
   if(!card){
@@ -120,19 +143,14 @@ function show(card, push=true){
   $('number').textContent='#'+card.number
   $('author').textContent=card.author
   $('position').textContent=(deck.indexOf(card)+1)+' / '+deck.length
-  const done=deck.filter(c=>c.feedback.rating).length
-  $('done').textContent='已评价 '+done+' / '+deck.length
-  $('bar').style.width=done/deck.length*100+'%'
   $('notes').value=draft.notes||''
   $('error').textContent=''
-  $('prev').disabled=!trail.length
   render()
   window.scrollTo(0,0)
   const next=nextCard()
   if(next) display(new Image(),next)
 }
 function selectGroup(name,specific){
-  if(busy)return
   $('group').value=name
   localStorage.cloRatingGroup=name
   deck=cards.filter(c=>inGroup(c,name))
@@ -149,21 +167,19 @@ function rate(value){
 
 }
 for(const b of $('rate').children)b.onclick=()=>rate(Number(b.dataset.rate))
-const slider=$('score-slider')
+const slider=$('rate')
 function slide(e){
   const r=slider.getBoundingClientRect()
   const value=Math.max(1,Math.min(5,Math.floor((e.clientX-r.left)/r.width*5)+1))
   if(draft && draft.rating!==value)rate(value)
 }
-slider.addEventListener('pointerdown',e=>{
-  e.preventDefault()
+slider.onpointerdown=e=>{
+  if(!e.isPrimary||e.button)return
   slider.setPointerCapture(e.pointerId)
   slide(e)
-})
-slider.addEventListener('pointermove',e=>{if(slider.hasPointerCapture(e.pointerId))slide(e)})
-slider.addEventListener('pointerup',e=>{if(slider.hasPointerCapture(e.pointerId))slide(e)})
-slider.oninput=()=>rate(Number(slider.value))
-slider.onchange=()=>rate(Number(slider.value))
+}
+slider.onpointermove=e=>{if(slider.hasPointerCapture(e.pointerId))slide(e)}
+slider.onpointerup=slider.onpointermove
 
 for(const b of $('wear').children)b.onclick=()=>{
   const v=b.dataset.wear==='true'
@@ -172,36 +188,12 @@ for(const b of $('wear').children)b.onclick=()=>{
   render()
 }
 $('notes').oninput=()=>{draft.notes=$('notes').value||null;remember()}
-$('prev').onclick=()=>show(trail.pop(),false)
-$('skip').onclick=()=>{
+function back(){if(trail.length)show(trail.pop(),false)}
+function skip(){
   const next=nextCard()
   if(next)show(next)
   else if(current.feedback.rating)show(null)
   else $('error').textContent='这组只剩这一套未评价，可以先切换图集。'
-}
-$('save').onclick=async()=>{
-  if(!scores.includes(draft.rating)){
-    $('error').textContent='请选择 1～5 分'
-    return
-  }
-  busy=true
-  main.inert=true
-  document.querySelector('header').inert=true
-  let ok=false
-  try{
-    await store.save(current,draft)
-    current.feedback=draft
-    delete drafts[current.id]
-    localStorage.cloDrafts=JSON.stringify(drafts)
-    ok=true
-  }catch(err){
-    $('error').textContent=err.message==='409'?'评价已在其他页面更新，请刷新核对后再保存。':'保存失败，草稿已保留，请重新尝试。'
-  }finally{
-    busy=false
-    main.inert=false
-    document.querySelector('header').inert=false
-  }
-  if(ok)show(nextCard())
 }
 const frame=$('photo')
 function preview(e){
@@ -227,13 +219,13 @@ frame.addEventListener('pointerdown',e=>{
 frame.addEventListener('pointerup',e=>{
   if(tapStart &&
       Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<8){
-    if(mobile.matches)frame.dataset.tap='no'
+    if(mobile.matches)frame.dataset.tap='yes'
     else if(main.classList.contains('compact'))frame.classList.toggle('preview',!tapStart.wasOpen)
   }
   tapStart=null
 })
 frame.onclick=e=>{
-  if(frame.dataset.tap && !e.target.closest('button'))$('zoom').click()
+  if(frame.dataset.tap && !e.target.closest('button'))document.body.classList.toggle('clean')
 }
 frame.onpointerdown=e=>{
   if(!e.isPrimary||e.button||e.target.closest('button'))return
@@ -256,7 +248,7 @@ frame.onpointercancel=frame.onpointerup=e=>{
   frame.style.transition='transform .2s'
   frame.style.transform=''
   $('stamp').style.opacity=0
-  if(e.type==='pointerup'&&Math.abs(dx)>55)$(dx>0?'prev':'skip').click()
+  if(e.type==='pointerup'&&Math.abs(dx)>55){if(dx>0)back();else skip()}
 }
 $('zoom').onclick=()=>{
   display($('full').querySelector('img'),current)
@@ -334,11 +326,10 @@ async function loadGallery(){
 loadGallery().catch(()=>{$('status').textContent='无法加载图集，请检查网络或浏览器存储后刷新。'})
 
 document.addEventListener('keydown',e=>{
-  if(!current||busy||e.repeat||e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]')||e.target.matches('textarea,select'))return
+  if(!current||e.repeat||e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]')||e.target.matches('textarea,select'))return
   if(scores.includes(Number(e.key)))rate(Number(e.key))
-  else if(e.key==='ArrowLeft')$('prev').click()
-  else if(e.key==='ArrowRight')$('skip').click()
-  else if(e.key==='Enter'&&!e.target.matches('summary,button:not([data-rate])'))$('save').click()
+  else if(e.key==='ArrowLeft')back()
+  else if(e.key==='ArrowRight')skip()
   else return
   e.preventDefault()
 })
