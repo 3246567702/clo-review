@@ -14,7 +14,29 @@ const label=v=>typeof v==='number'?v+' 分':'旧评 · '+v
 const inGroup=(c,g)=>g===all||(g===autumn?c.seasons.some(s=>/[秋冬]/.test(s)):c.group===g)
 const reasons=['配色','上衣版型','衣长比例','内搭层次','裤型','鞋子','面料质感','整体氛围','适合自己']
 const main=document.querySelector('main')
+const mobile=matchMedia('(max-width:780px), (max-height:500px) and (pointer:coarse)')
+const details=document.querySelector('details')
+const localPanel=$('local')
+$('more').onclick=()=>$('tools').showModal()
+$('edit').onclick=()=>$('extra').showModal()
+function layout(){
+  hidePreview()
+  if(mobile.matches){
+    $('extra').append(details)
+    $('tools').append(localPanel)
+    details.open=true
+  }else{
+    $('extra').close()
+    $('tools').close()
+    document.querySelector('.actions').before(details)
+    main.before(localPanel)
+  }
+  $('more').hidden=!mobile.matches||localPanel.hidden
+  setCompact(localStorage.cloCompact!=='off')
+}
+mobile.addEventListener('change',layout)
 function setCompact(enabled){
+  enabled=enabled&&!mobile.matches
   main.classList.toggle('compact',enabled)
   mark($('compact'),enabled)
 }
@@ -54,10 +76,16 @@ function mark(b,on){
   b.setAttribute('aria-pressed',String(on))
 }
 function remember(){
+  updateEdit()
   drafts[current.id]=draft
   localStorage.cloDrafts=JSON.stringify(drafts)
 }
+function updateEdit(){
+  const n=draft.likeReasons.length+draft.dislikeReasons.length+Number(draft.wouldWear!=null)+Number(!!draft.notes)
+  $('edit').textContent=n?'补充评价 · '+n:'补充评价'
+}
 function render(){
+  updateEdit()
   for(const b of $('rate').children) mark(b,Number(b.dataset.rate)===draft.rating)
   for(const b of $('wear').children) mark(b,String(draft.wouldWear)===b.dataset.wear)
   for(const b of $('tabs').children){
@@ -185,16 +213,21 @@ document.addEventListener('pointerdown',e=>{
 })
 let tapStart
 frame.addEventListener('pointerdown',e=>{
+  delete frame.dataset.tap
   tapStart=e.isPrimary && !e.button && !e.target.closest('button')
     ? {x:e.clientX,y:e.clientY,wasOpen:frame.classList.contains('preview')} : null
 },true)
 frame.addEventListener('pointerup',e=>{
-  if(tapStart && main.classList.contains('compact') &&
+  if(tapStart &&
       Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<8){
-    frame.classList.toggle('preview',!tapStart.wasOpen)
+    if(mobile.matches)frame.dataset.tap='yes'
+    else if(main.classList.contains('compact'))frame.classList.toggle('preview',!tapStart.wasOpen)
   }
   tapStart=null
 })
+frame.onclick=e=>{
+  if(frame.dataset.tap && !e.target.closest('button'))$('zoom').click()
+}
 frame.onpointerdown=e=>{
   if(!e.isPrimary||e.button||e.target.closest('button'))return
   drag=e.clientX
@@ -222,6 +255,7 @@ $('zoom').onclick=()=>{
   display($('full').querySelector('img'),current)
   $('full').showModal()
 }
+$('full').querySelector('img').onclick=()=>$('full').close()
 for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close()
 const lazy=new IntersectionObserver(entries=>{
   for(const e of entries)if(e.isIntersecting){
@@ -282,6 +316,7 @@ async function loadGallery(){
       }catch(err){alert('导入失败，'+(err instanceof SyntaxError?'文件不是有效 JSON':err.message))}
     }
   }
+  layout()
   cards=rows
   if(!cards.length)throw Error()
   const groups=[autumn,all,...new Set(cards.map(c=>c.group))].filter(g=>cards.some(c=>inGroup(c,g)))

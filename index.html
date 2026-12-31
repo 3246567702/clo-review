@@ -11,7 +11,10 @@
   <select id="group" aria-label="切换图集"></select>
   <button id="compact" aria-pressed="true" title="切换小图模式">小图模式</button>
   <button id="history"><i data-icon="history"></i><span>已评价</span><b id="count">0</b></button>
+  <button id="more" hidden aria-label="评分管理" aria-haspopup="dialog">•••</button>
 </header>
+<dialog id="tools"><div class="line"><h2>评分管理</h2><button class="close">关闭</button></div></dialog>
+<dialog id="extra"><div class="line"><h2>补充评价</h2><button class="close">完成</button></div></dialog>
 <div id="local" hidden>评分保存在此浏览器 <button id="import">导入评分</button><button id="export">导出评分</button><button id="lock">锁定</button><input hidden type="file" id="file" accept=".json,application/json"></div>
 <main hidden>
  <section id="deck">
@@ -24,7 +27,7 @@
   <div class="hint">← 左滑跳过　 ·　 右滑返回 →</div>
  </section>
  <section id="form">
-  <div class="progress"><span id="done"></span><div><div id="bar"></div></div></div>
+  <div class="progress"><span id="done"></span><div><div id="bar"></div></div><button id="edit" aria-haspopup="dialog">补充评价</button></div>
   <h1>这套穿搭打几分？</h1>
   <div id="rate" class="row" aria-label="穿搭评分">
    <button data-rate="1" aria-label="1 分">1</button><button data-rate="2" aria-label="2 分">2</button><button data-rate="3" aria-label="3 分">3</button><button data-rate="4" aria-label="4 分">4</button><button data-rate="5" aria-label="5 分">5</button>
