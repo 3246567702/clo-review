@@ -1,0 +1,303 @@
+const $ = id => document.getElementById(id)
+const icons = {
+  history:'M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2',
+  expand:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  back:'M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12',
+  arrow:'M4 12h16m-6-6 6 6-6 6'
+}
+document.querySelectorAll('i').forEach(i=>{
+  i.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i.dataset.icon]+'"/></svg>'
+})
+const autumn='秋冬合集', all='全部图集'
+const scores=[5,4,3,2,1]
+const label=v=>typeof v==='number'?v+' 分':'旧评 · '+v
+const inGroup=(c,g)=>g===all||(g===autumn?c.seasons.some(s=>/[秋冬]/.test(s)):c.group===g)
+const reasons=['配色','上衣版型','衣长比例','内搭层次','裤型','鞋子','面料质感','整体氛围','适合自己']
+const main=document.querySelector('main')
+function setCompact(enabled){
+  main.classList.toggle('compact',enabled)
+  mark($('compact'),enabled)
+}
+setCompact(localStorage.cloCompact!=='off')
+$('compact').onclick=()=>{
+  const enabled=!main.classList.contains('compact')
+  setCompact(enabled)
+  localStorage.cloCompact=enabled?'on':'off'
+}
+const drafts=JSON.parse(localStorage.cloDrafts||'{}')
+let cards=[], deck=[], current, draft, tab, busy=false, trail=[], drag
+async function display(img,card){
+  const id=card.id
+  img.dataset.id=id
+  if(!window.cloVault){img.src=card.url||'/image/'+id;return}
+  img.removeAttribute('src')
+  try{
+    const src=await cloVault.photo(id)
+    if(img.dataset.id===id){
+      img.onload=img.onerror=()=>URL.revokeObjectURL(src)
+      img.src=src
+    }else URL.revokeObjectURL(src)
+  }catch{
+    if(img.dataset.id===id)img.alt='图片加载失败，请刷新重试'
+  }
+}
+const pointer=()=> 'cloCursor:'+ $('group').value
+function button(text,click,on=false){
+  const b=document.createElement('button')
+  b.textContent=text
+  b.onclick=click
+  mark(b,on)
+  return b
+}
+function mark(b,on){
+  b.classList.toggle('on',on)
+  b.setAttribute('aria-pressed',String(on))
+}
+function remember(){
+  drafts[current.id]=draft
+  localStorage.cloDrafts=JSON.stringify(drafts)
+}
+function render(){
+  for(const b of $('rate').children) mark(b,Number(b.dataset.rate)===draft.rating)
+  for(const b of $('wear').children) mark(b,String(draft.wouldWear)===b.dataset.wear)
+  for(const b of $('tabs').children){
+    const key=b.dataset.tab, n=draft[key].length
+    b.textContent=(key==='likeReasons'?'喜欢的':'不喜欢的')+(n?' '+n:'')
+    mark(b,key===tab)
+  }
+  const selected=draft[tab]
+  const options=tab==='dislikeReasons'?['版型太肥大',...reasons]:reasons
+  $('chips').replaceChildren(...[...new Set([...options,...selected])].map(reason=>{
+    const active=selected.includes(reason)
+    return button(reason,()=>{
+      draft[tab]=active?selected.filter(v=>v!==reason):[...selected,reason]
+      remember()
+      render()
+    },active)
+  }))
+}
+function nextCard(){
+  const i=deck.indexOf(current)
+  return deck.slice(i+1).concat(deck.slice(0,i)).find(c=>!c.feedback.rating)
+}
+function show(card, push=true){
+  if(busy)return
+  hidePreview()
+  if(push && current && card!==current)trail.push(current)
+  current=card
+  $('count').textContent=cards.filter(c=>c.feedback.rating).length
+  main.hidden=!card
+  $('status').hidden=!!card
+  if(!card){
+    localStorage.removeItem(pointer())
+    $('status').replaceChildren('这组已全部评价完成',button('回看评价',()=>historyList()))
+    return
+  }
+  localStorage.setItem(pointer(),card.id)
+  draft=structuredClone(drafts[card.id]||card.feedback)
+  tab=draft.rating==='低'||(draft.rating && draft.rating<=2)?'dislikeReasons':'likeReasons'
+  display($('pic'),card)
+  $('number').textContent='#'+card.number
+  $('author').textContent=card.author
+  $('position').textContent=(deck.indexOf(card)+1)+' / '+deck.length
+  const done=deck.filter(c=>c.feedback.rating).length
+  $('done').textContent='已评价 '+done+' / '+deck.length
+  $('bar').style.width=done/deck.length*100+'%'
+  $('notes').value=draft.notes||''
+  $('error').textContent=''
+  $('prev').disabled=!trail.length
+  render()
+  window.scrollTo(0,0)
+  const next=nextCard()
+  if(next) display(new Image(),next)
+}
+function selectGroup(name,specific){
+  if(busy)return
+  $('group').value=name
+  localStorage.cloRatingGroup=name
+  deck=cards.filter(c=>inGroup(c,name))
+  trail=[]
+  current=null
+  show(specific||deck.find(c=>c.id===localStorage.getItem(pointer()))||deck.find(c=>!c.feedback.rating))
+}
+function rate(value){
+  draft.rating=value
+  tab=value<=2?'dislikeReasons':'likeReasons'
+  $('error').textContent=''
+  remember()
+  render()
+
+}
+for(const b of $('rate').children)b.onclick=()=>rate(Number(b.dataset.rate))
+for(const b of $('tabs').children)b.onclick=()=>{tab=b.dataset.tab;render()}
+for(const b of $('wear').children)b.onclick=()=>{
+  const v=b.dataset.wear==='true'
+  draft.wouldWear=draft.wouldWear===v?null:v
+  remember()
+  render()
+}
+$('notes').oninput=()=>{draft.notes=$('notes').value||null;remember()}
+$('prev').onclick=()=>show(trail.pop(),false)
+$('skip').onclick=()=>{
+  const next=nextCard()
+  if(next)show(next)
+  else if(current.feedback.rating)show(null)
+  else $('error').textContent='这组只剩这一套未评价，可以先切换图集。'
+}
+$('save').onclick=async()=>{
+  if(!scores.includes(draft.rating)){
+    $('error').textContent='请选择 1～5 分'
+    return
+  }
+  busy=true
+  main.inert=true
+  document.querySelector('header').inert=true
+  let ok=false
+  try{
+    await store.save(current,draft)
+    current.feedback=draft
+    delete drafts[current.id]
+    localStorage.cloDrafts=JSON.stringify(drafts)
+    ok=true
+  }catch(err){
+    $('error').textContent=err.message==='409'?'评价已在其他页面更新，请刷新核对后再保存。':'保存失败，草稿已保留，请重新尝试。'
+  }finally{
+    busy=false
+    main.inert=false
+    document.querySelector('header').inert=false
+  }
+  if(ok)show(nextCard())
+}
+const frame=$('photo')
+function preview(e){
+  if(e.pointerType==='mouse' && !e.buttons && main.classList.contains('compact')){
+    frame.classList.add('preview')
+  }
+}
+function hidePreview(){frame.classList.remove('preview')}
+frame.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hidePreview()})
+frame.addEventListener('pointerenter',preview)
+frame.addEventListener('pointermove',preview)
+for(const event of ['pointerdown','pointercancel'])frame.addEventListener(event,hidePreview)
+window.addEventListener('blur',hidePreview)
+document.addEventListener('pointerdown',e=>{
+  if(!frame.contains(e.target))hidePreview()
+})
+let tapStart
+frame.addEventListener('pointerdown',e=>{
+  tapStart=e.isPrimary && !e.button && !e.target.closest('button')
+    ? {x:e.clientX,y:e.clientY,wasOpen:frame.classList.contains('preview')} : null
+},true)
+frame.addEventListener('pointerup',e=>{
+  if(tapStart && main.classList.contains('compact') &&
+      Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<8){
+    frame.classList.toggle('preview',!tapStart.wasOpen)
+  }
+  tapStart=null
+})
+frame.onpointerdown=e=>{
+  if(!e.isPrimary||e.button||e.target.closest('button'))return
+  drag=e.clientX
+  frame.setPointerCapture(e.pointerId)
+  frame.style.transition='none'
+}
+frame.onpointermove=e=>{
+  if(drag==null||!e.isPrimary)return
+  const dx=e.clientX-drag
+  frame.style.transform='translateX('+dx*.45+'px) rotate('+dx*.04+'deg)'
+  $('stamp').textContent=dx>0?'上一套':'跳过'
+
+  $('stamp').style.opacity=Math.min(1,Math.abs(dx)/65)
+}
+frame.onpointercancel=frame.onpointerup=e=>{
+  if(drag==null||!e.isPrimary)return
+  const dx=e.clientX-drag
+  drag=null
+  frame.style.transition='transform .2s'
+  frame.style.transform=''
+  $('stamp').style.opacity=0
+  if(e.type==='pointerup'&&Math.abs(dx)>55)$(dx>0?'prev':'skip').click()
+}
+$('zoom').onclick=()=>{
+  display($('full').querySelector('img'),current)
+  $('full').showModal()
+}
+for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close()
+const lazy=new IntersectionObserver(entries=>{
+  for(const e of entries)if(e.isIntersecting){
+    lazy.unobserve(e.target)
+    display(e.target,{id:e.target.dataset.id})
+  }
+})
+function historyList(filter='全部'){
+  lazy.disconnect()
+  $('filters').replaceChildren(...['全部',...scores,...['高','中','低'].filter(v=>cards.some(c=>c.feedback.rating===v))].map(v=>button(v==='全部'?v:label(v),()=>historyList(v),filter===v)))
+  const rated=cards.filter(c=>c.feedback.rating&&(filter==='全部'||c.feedback.rating===filter))
+  $('grid').replaceChildren(...rated.map(c=>{
+    const b=button('#'+c.number+' · '+label(c.feedback.rating),()=>{
+      $('list').close()
+      selectGroup(deck.includes(c)?$('group').value:all,c)
+    })
+    const img=new Image()
+    img.loading='lazy'
+    if(window.cloVault){img.dataset.id=c.id;lazy.observe(img)}
+    else display(img,c)
+    b.prepend(img)
+    return b
+  }))
+  if(!rated.length)$('grid').textContent='暂无评价'
+  if(!$('list').open)$('list').showModal()
+}
+$('history').onclick=()=>historyList()
+$('group').onchange=e=>selectGroup(e.target.value)
+async function loadGallery(){
+  const rows=await store.load()
+  if(store.local){
+    $('local').hidden=false
+    $('export').onclick=()=>{
+      const link=document.createElement('a')
+      link.href=URL.createObjectURL(new Blob([JSON.stringify(store.backup(cards),null,2)],{type:'application/json'}))
+      link.download='穿搭评分-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
+      link.click()
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+    }
+    $('import').onclick=()=>$('file').click()
+    $('file').onchange=async e=>{
+      const file=e.target.files[0]
+      e.target.value=''
+      if(!file)return
+      try{
+        const plan=store.prepare(JSON.parse((await file.text()).replace(/^\uFEFF/,'')),cards)
+        const {changes,unknown,conflicts}=plan
+        const skip=unknown?'，跳过 '+unknown+' 条未匹配记录':''
+        if(!changes.length)return alert('没有需要更新的评分'+skip)
+        const pending=changes.filter(c=>drafts[c.id]).length
+        if(!confirm('新增 '+(changes.length-conflicts)+' 条，覆盖 '+conflicts+' 条已有评分'+skip+
+          (pending?'，替换 '+pending+' 条相关草稿':'')+'。确认导入？'))return
+        plan.apply()
+        for(const c of changes)delete drafts[c.id]
+        localStorage.cloDrafts=JSON.stringify(drafts)
+        localStorage.removeItem(pointer())
+        location.reload()
+      }catch(err){alert('导入失败，'+(err instanceof SyntaxError?'文件不是有效 JSON':err.message))}
+    }
+  }
+  cards=rows
+  if(!cards.length)throw Error()
+  const groups=[autumn,all,...new Set(cards.map(c=>c.group))].filter(g=>cards.some(c=>inGroup(c,g)))
+  for(const g of groups)$('group').add(new Option(g+' · '+cards.filter(c=>inGroup(c,g)).length,g))
+  const initial=groups[0]
+  selectGroup(groups.includes(localStorage.cloRatingGroup)?localStorage.cloRatingGroup:initial)
+}
+loadGallery().catch(()=>{$('status').textContent='无法加载图集，请检查网络或浏览器存储后刷新。'})
+
+document.addEventListener('keydown',e=>{
+  if(!current||busy||e.repeat||e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]')||e.target.matches('textarea,select'))return
+  if(scores.includes(Number(e.key)))rate(Number(e.key))
+  else if(e.key==='ArrowLeft')$('prev').click()
+  else if(e.key==='ArrowRight')$('skip').click()
+  else if(e.key==='Enter'&&!e.target.matches('summary,button:not([data-rate])'))$('save').click()
+  else return
+  e.preventDefault()
+})
+
