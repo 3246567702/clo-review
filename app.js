@@ -101,9 +101,10 @@ function render(){
   for(const b of $('wear').children) mark(b,String(draft.wouldWear)===b.dataset.wear)
   $('floating-tags').hidden=!draft.rating
   for(const [id,key,options] of [
-    ['positive','likeReasons',['版型','氛围','颜色','叠穿','比例','上装','下装','配饰']],
-    ['negative','dislikeReasons',['版型显胖','土气','npc','比例','上装','下装','配饰']]
+    ['positive','likeReasons',['版型','氛围','颜色','叠穿','比例','搭配','上装','下装','配饰']],
+    ['negative','dislikeReasons',['版型显胖','土气','npc','比例','搭配','上装','下装','配饰']]
   ]){
+    $(id).parentElement.hidden=key!==tab
     $(id).replaceChildren(...[...new Set([...options,...draft[key]])].map(reason=>
       button(reason,()=>{
         const active=draft[key].includes(reason)
