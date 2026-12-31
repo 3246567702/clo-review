@@ -176,9 +176,10 @@ header option{background:#19191b}
 #floating-tags[hidden]+#rate{margin-top:46px}
 #floating-tags button{background:#ffffff10;border-color:#ffffff30}
 #rate{margin:auto;max-width:500px;padding:4px;gap:0;touch-action:none;user-select:none}
-#rate button{height:44px;position:relative;isolation:isolate;flex:1;background:none;border:0;font-size:20px;padding:0;color:white}
+#rate button{height:44px;position:relative;isolation:isolate;flex:1;min-width:0;background:none;border:0;font-size:clamp(16px,4.6vw,20px);padding:0;color:white}
+#rate button.half{font-size:clamp(13px,3.7vw,16px);color:#c3c3ca}
 #rate button.on{color:#21180e}
-#rate button.on:before{content:'';position:absolute;width:42px;height:42px;background:#ffdb96;border-radius:50%;z-index:-1}
+#rate button.on:before{content:'';position:absolute;width:min(100%,42px);aspect-ratio:1;background:#ffdb96;border-radius:50%;z-index:-1}
 #error:empty{display:none}
 .clean header,.clean #floating-tags,.clean #cloud,.clean #try-on,.clean .caption,.clean #form{visibility:hidden}
 @media(max-width:374px){

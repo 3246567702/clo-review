@@ -9,7 +9,7 @@ document.querySelectorAll('i').forEach(i=>{
   i.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i.dataset.icon]+'"/></svg>'
 })
 const autumn='秋冬合集', all='全部图集'
-const scores=[5,4,3,2,1]
+const scores=store.scores
 const label=v=>typeof v==='number'?v+' 分':'旧评 · '+v
 const inGroup=(c,g)=>g===all||(g===autumn?c.seasons.some(s=>/[秋冬]/.test(s)):c.group===g)
 const reasons=['配色','上衣版型','衣长比例','内搭层次','裤型','鞋子','面料质感','整体氛围','适合自己']
@@ -140,7 +140,7 @@ function show(card, push=true){
   }
   localStorage.setItem(pointer(),card.id)
   draft=structuredClone(drafts[card.id]||card.feedback)
-  tab=draft.rating==='低'||(draft.rating && draft.rating<=2)?'dislikeReasons':'likeReasons'
+  tab=draft.rating==='低'||(draft.rating && draft.rating<3)?'dislikeReasons':'likeReasons'
   display($('pic'),card)
   $('number').textContent='#'+card.number
   $('author').textContent=card.author
@@ -162,17 +162,24 @@ function selectGroup(name,specific){
 }
 function rate(value){
   draft.rating=value
-  tab=value<=2?'dislikeReasons':'likeReasons'
+  tab=value<3?'dislikeReasons':'likeReasons'
   $('error').textContent=''
   remember()
   render()
 
 }
-for(const b of $('rate').children)b.onclick=()=>rate(Number(b.dataset.rate))
 const slider=$('rate')
+for(const score of scores){
+  const b=button(score,()=>rate(score))
+  b.dataset.rate=score
+  b.setAttribute('aria-label',label(score))
+  if(!Number.isInteger(score))b.classList.add('half')
+  slider.append(b)
+}
 function slide(e){
-  const r=slider.getBoundingClientRect()
-  const value=Math.max(1,Math.min(5,Math.floor((e.clientX-r.left)/r.width*5)+1))
+  const first=slider.firstElementChild.getBoundingClientRect()
+  const index=Math.floor((e.clientX-first.left)/first.width)
+  const value=scores[Math.max(0,Math.min(scores.length-1,index))]
   if(draft && draft.rating!==value)rate(value)
 }
 slider.onpointerdown=e=>{
@@ -267,7 +274,7 @@ const lazy=new IntersectionObserver(entries=>{
 })
 function historyList(filter='全部'){
   lazy.disconnect()
-  $('filters').replaceChildren(...['全部',...scores,...['高','中','低'].filter(v=>cards.some(c=>c.feedback.rating===v))].map(v=>button(v==='全部'?v:label(v),()=>historyList(v),filter===v)))
+  $('filters').replaceChildren(...['全部',...scores.slice().reverse(),...['高','中','低'].filter(v=>cards.some(c=>c.feedback.rating===v))].map(v=>button(v==='全部'?v:label(v),()=>historyList(v),filter===v)))
   const rated=cards.filter(c=>c.feedback.rating&&(filter==='全部'||c.feedback.rating===filter))
   $('grid').replaceChildren(...rated.map(c=>{
     const b=button('#'+c.number+' · '+label(c.feedback.rating),()=>{

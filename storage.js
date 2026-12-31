@@ -1,4 +1,5 @@
 const store = (() => {
+  const scores = [1,1.5,2,2.5,3,3.5,4,4.5,5]
   const key = 'cloOfflineRatings'
   const read = () => JSON.parse(localStorage.getItem(key) || '{}')
   const write = ratings => localStorage.setItem(key, JSON.stringify(ratings))
@@ -7,7 +8,7 @@ const store = (() => {
   const hasFeedback = v => v.rating !== null || v.wouldWear !== null || !!v.notes ||
     v.likeReasons.length || v.dislikeReasons.length
   function validate(v) {
-    if (!v || Object.keys(v).length !== 5 || ![null,1,2,3,4,5,'高','中','低'].includes(v.rating)
+    if (!v || Object.keys(v).length !== 5 || ![null,...scores,'高','中','低'].includes(v.rating)
       || !reasons(v.likeReasons) || !reasons(v.dislikeReasons)
       || ![true,false,null].includes(v.wouldWear)
       || !(v.notes === null || typeof v.notes === 'string')) throw Error('评分内容有误')
@@ -72,5 +73,5 @@ const store = (() => {
       write(ratings)
     }}
   }
-  return {load, save, backup, prepare, get local(){return local}}
+  return {scores, load, save, backup, prepare, get local(){return local}}
 })()
